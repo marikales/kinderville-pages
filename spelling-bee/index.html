@@ -165,6 +165,8 @@ body[data-view="home"] .hbtn { display:inline-flex; } body[data-view="home"] hea
 .howadult { margin:18px 0 0; font-size:14px; } .howadult .howlink { color:var(--mute); font-weight:500; }
 .howbar { margin-top:18px; } .howbar .btn { min-width:220px; justify-content:center; }
 /* раздел для взрослых */
+.aintro.sync { margin-top:-10px; font-size:13px; }
+.aintro { margin:2px 0 18px; font-size:14px; line-height:1.45; color:var(--mute); max-width:60ch; }
 .ash { font-size:18px; font-weight:600; margin:26px 0 10px; } #voiceBox { margin-top:4px; } #voiceBox .ash { margin-top:0; }
 .ahow { margin:24px 0 0; font-size:15px; }
 #who { max-width:560px; }
@@ -646,6 +648,8 @@ body.vkmode footer { margin-top:20px; }
 
 <section id="stats" hidden>
   <div class="top"><button class="chip" id="statsBack"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m7.825 13l4.9 4.9q.3.3.288.7t-.313.7q-.3.275-.7.288t-.7-.288l-6.6-6.6q-.15-.15-.213-.325T4.426 12t.063-.375t.212-.325l6.6-6.6q.275-.275.688-.275t.712.275q.3.3.3.713t-.3.712L7.825 11H19q.425 0 .713.288T20 12t-.288.713T19 13z"/></svg><span data-t="wordsBack"></span></button><h2 class="wtitle" id="statsTitle"></h2></div>
+  <p class="aintro" data-t="adultIntro"></p>
+  <p class="aintro sync" id="syncLine"></p>
   <div class="vbox" id="voiceBox"><h3 class="ash" data-t="voiceTitle"></h3>
     <p class="vline"><span data-t="voiceEnLabel"></span> <b id="voiceName"></b></p>
     <p class="vline"><span data-t="voiceRuLabel"></span> <b id="voiceRuName"></b></p>
@@ -772,6 +776,9 @@ const T = {
   how_cap: "Большая буква нужна только в именах, Mr, Mrs, Miss и English.",
   howMineSub: "Слова с ошибками — для тренировки.",
   howAdultLine: "Взрослым: голос, статистика и выгрузка — в разделе «Для взрослых».",
+  adultIntro: "Spelling Bee — конкурс правописания: слово диктуют, ученик пишет его по буквам. В Kinderville мы проводим такой конкурс, но игра нужна не только для подготовки к нему: это тренажёр письма для каждого ученика. Написание английских слов запоминается только частой практикой, и уроков для этого мало — поэтому заниматься нужно дома, понемногу и регулярно.",  // [Д] 27.11
+  syncOff: "Игра открыта без личной ссылки: результаты хранятся только на этом устройстве.", syncNoUrl: "Результаты хранятся только на этом устройстве.",  // [Д] 27.11
+  syncLast: "Результаты отправляются учителю. Последняя отправка: {when}.", syncNever: "Результаты отправляются учителю. Пока ничего не отправлено.", syncWait: "Ждут отправки: {n}.",  // [Д] 27.11
   adultBtn: "Для взрослых", adultBtnShort: "Взрослым", adultTitle: "Для взрослых: настройки и статистика", statsHead: "Статистика", exportHead: "Выгрузка",
   // профили и статистика для взрослых                                                                  // [Д]
   whoTitle: "Кто играет?", whoChip: "Кто играет?", whoHint: "Достаточно имени. Имена и результаты хранятся только на этом устройстве.",
@@ -1830,8 +1837,10 @@ const RES_T = { unknown: () => T.resUnknown, ok: () => T.resOk, bad: () => T.res
 // запись: [время, слово, набрано, результат, попытка, подсказка 0/1, режим, смотрел предложение 0/1 (ступень C)]
 function logTry(x, typed, res, attempt, hint) {
   store.log = store.log || [];
-  store.log.push([Date.now(), x.n, typed, res, attempt, hint ? 1 : 0, mode, sentShown ? 1 : 0]);
+  const e = [Date.now(), x.n, typed, res, attempt, hint ? 1 : 0, mode, sentShown ? 1 : 0];
+  store.log.push(e);
   if (store.log.length > LOG_MAX) store.log.splice(0, store.log.length - LOG_MAX);
+  if (curProfile() && curProfile().code) { (store.out = store.out || []).push(e); if (store.out.length > OUT_MAX) store.out.splice(0, store.out.length - OUT_MAX); flushSoon(); }
 }
 function modeLabel(m) {
   const st = stepById(m); if (st) return fill(T.wordsTitle, { l: st.level + 1, k: st.k + 1 }).replace(/^[^·]*·\s*/, "");
@@ -1930,7 +1939,7 @@ function openStats() {
   if (window.speechSynthesis) speechSynthesis.cancel();
   showOnly("stats", true); renderVoiceBox();
   $("statsTitle").textContent = T.adultTitle + (curProfile() && curProfile().name ? " · " + curProfile().name : "");
-  $("csvText").hidden = true;
+  $("csvText").hidden = true; $("syncLine").textContent = syncLine(); $("syncLine").hidden = !syncLine();
   const rows = summary(store), box = $("statsTable");
   if (!rows.length && !doneDicts().length) { box.innerHTML = `<p class="whint">${T.statsEmpty}</p>`; return; }
   const dd = doneDicts().slice().reverse();
@@ -1971,6 +1980,44 @@ $("dlLog").onclick = () => download(fileName(T.fileLog), logCsv(store));
 $("asText").onclick = () => showText(summaryCsv(store) + "\r\n\r\n" + logCsv(store).replace(/^﻿/, ""));
 $("copyText").onclick = () => { const a = $("csvArea"); a.select(); try { (navigator.clipboard ? navigator.clipboard.writeText(a.value) : Promise.reject()).catch(() => document.execCommand("copy")); } catch (e) {} $("copyText").textContent = T.copied; };
 let whoAsked = false;
+
+/* ---------- личная ссылка (?k=код) и отправка попыток школе ----------
+   Код ребёнка приходит в адресе и привязывается к профилю на устройстве; имени в коде и в отправке нет.
+   Попытки копятся в store.out и уходят пачками на INGEST; сервер отбрасывает повторы по eid, поэтому досылать безопасно.
+   Без кода в адресе или без адреса приёмника игра ничего никуда не отправляет. */
+let INGEST = ""; const LIST_ID = "starters-a", OUT_MAX = 6000, BATCH = 150;
+const RES_OUT = { ok: "ok", bad: "error", cap: "cap_missing", capx: "cap_extra", homo: "homophone", unknown: "unknown" };
+const isoTz = ts => { const o = -new Date(ts).getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return new Date(ts + o * 6e4).toISOString().slice(0, 19) + (o < 0 ? "-" : "+") + p(o / 60 | 0) + ":" + p(o % 60); };
+const evOf = e => ({ eid: e[0] + "." + e[1] + "." + e[4], ts: isoTz(e[0]), word: (byN(e[1]) || {}).w || "", typed: String(e[2] || "").slice(0, 60), result: RES_OUT[e[3]] || e[3], attempt: e[4], hint: !!e[5], saw_sentence: e[7] === 1, mode: e[6] || "", list: LIST_ID });
+const codeFromUrl = () => { try { const k = new URLSearchParams(location.search).get("k") || ""; return /^[A-Za-z0-9]{8,40}$/.test(k) ? k : ""; } catch (e) { return ""; } };
+function adoptCode(k) {
+  if (!k) return false;
+  let p = root.profiles.find(q => q.code === k);
+  if (!p) {
+    if (root.profiles.length === 1 && !root.profiles[0].code) { p = root.profiles[0]; p.code = k; const d = root.data[p.id]; d.out = (d.log || []).slice(-OUT_MAX); }   // первая ссылка на устройстве: прежняя история уходит школе
+    else { p = { id: "p" + Date.now().toString(36) + root.profiles.length, name: "", code: k }; root.profiles.push(p); root.data[p.id] = emptyStore(); }               // второй ребёнок на том же устройстве
+  }
+  root.data[root.current] = store; root.current = p.id; store = root.data[p.id]; save(); return true;
+}
+let flushBusy = false, flushT = 0;
+let sender = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, keepalive: body.length < 60000 }).then(r => r.json());
+function flush() {
+  const p = curProfile(), st = store;
+  if (!INGEST || !p || !p.code || flushBusy || !(st.out || []).length) return Promise.resolve(false);
+  const part = st.out.slice(0, BATCH); flushBusy = true;
+  return sender(INGEST, JSON.stringify({ v: 1, child: p.code, events: part.map(evOf) }))
+    .then(r => { flushBusy = false; if (!r || !r.ok) { st.syncErr = (r && r.error) || "bad"; save(); return false; }
+      const sent = new Set(part); st.out = st.out.filter(e => !sent.has(e)); st.syncAt = Date.now(); delete st.syncErr; save(); if (st === store && st.out.length) flushSoon(); return true; })
+    .catch(() => { flushBusy = false; return false; });
+}
+function flushSoon() { clearTimeout(flushT); flushT = setTimeout(flush, 4000); }
+addEventListener("online", flushSoon);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); else flushSoon(); });
+function syncLine() {
+  const p = curProfile(); if (!p || !p.code || !INGEST) return "";   // без личной ссылки или без приёмника строки нет
+  const n = (store.out || []).length;
+  return (store.syncAt ? fill(T.syncLast, { when: stamp(store.syncAt) }) : T.syncNever) + (n ? " " + fill(T.syncWait, { n }) : "");
+}
 
 /* ---------- «Как играть»: лист правил; сам открывается один раз на устройстве, дальше — по кнопке ---------- */
 const HIST_ICO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21q-3.15 0-5.575-1.912T3.275 14.2q-.1-.375.15-.687t.675-.363q.4-.05.725.15t.45.6q.6 2.25 2.475 3.675T12 19q2.925 0 4.963-2.037T19 12t-2.037-4.962T12 5q-1.725 0-3.225.8T6.25 8H8q.425 0 .713.288T9 9t-.288.713T8 10H4q-.425 0-.712-.288T3 9V5q0-.425.288-.712T4 4t.713.288T5 5v1.35q1.275-1.6 3.113-2.475T12 3q1.875 0 3.513.713t2.85 1.924t1.925 2.85T21 12t-.712 3.513t-1.925 2.85t-2.85 1.925T12 21m1-9.4l2.5 2.5q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-2.8-2.8q-.15-.15-.225-.337T11 11.975V8q0-.425.288-.712T12 7t.713.288T13 8z"/></svg>`;
@@ -2143,6 +2190,25 @@ if (/^#selftest(&kbd)?$/.test(location.hash)) {
   const p0 = root.current; store.best.s1 = { h: 5, t: 8 };
   addProfile("Аня"); ok(root.profiles.length === 2 && root.current !== p0 && !store.best.s1 && store.log.length === 0, "профили: у нового свои рекорды и журнал");
   store.best.s2 = { h: 3, t: 8 }; setProfile(p0); ok(store.best.s1.h === 5 && !store.best.s2 && store.log.length > 0, "профили: данные не смешиваются");
+  { // личная ссылка и отправка
+    const nP = root.profiles.length, sender0 = sender, okSend = () => ({ then(f) { const r = f({ ok: true }); return { catch() { return r; } }; } }), badSend = () => ({ then(f) { const r = f({ ok: false, error: "unknown_child" }); return { catch() { return r; } }; } });
+    logTry(WORDS[0], "zzz", "bad", 1, false); ok(!(store.out || []).length, "отправка: без личной ссылки очередь не копится");
+    ok(!adoptCode("") && root.profiles.length === nP, "ссылка: без кода ничего не меняется");
+    adoptCode("abcd1234X"); const pc = root.current;
+    ok(root.profiles.length === nP + 1 && curProfile().code === "abcd1234X" && store.log.length === 0, "ссылка: новый код на занятом устройстве — отдельный профиль");
+    logTry(WORDS[0], "zzz", "bad", 1, false); logTry(WORDS[0], WORDS[0].w, "ok", 2, true);
+    const ev = evOf(store.out[0]);
+    ok(store.out.length === 2 && ev.word === WORDS[0].w && ev.typed === "zzz" && ev.result === "error" && ev.attempt === 1 && ev.hint === false && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(ev.ts) && ev.eid !== evOf(store.out[1]).eid, "отправка: попытка в очереди, формат события");
+    flush(); ok(store.out.length === 2, "отправка: без адреса приёмника очередь ждёт");
+    INGEST = "x"; sender = badSend; flush(); ok(store.out.length === 2 && store.syncErr === "unknown_child", "отправка: отказ сервера — очередь цела");
+    sender = okSend; flush(); ok(store.out.length === 0 && store.syncAt && !store.syncErr && $("syncLine") && syncLine().startsWith(T.syncLast.split("{")[0]), "отправка: после приёма очередь пуста");
+    adoptCode("efgh5678Y"); ok(root.profiles.length === nP + 2 && root.current !== pc, "ссылка: второй ребёнок — второй профиль");
+    adoptCode("abcd1234X"); ok(root.profiles.length === nP + 2 && root.current === pc && store.syncAt, "ссылка: знакомый код возвращает свой профиль");
+    const R = root; root = { v: 2, profiles: [{ id: "p1", name: "" }], current: "p1", data: { p1: Object.assign(emptyStore(), { log: [[1, 1, "a", "ok", 1, 0, "s1", 0]] }) } }; store = root.data.p1;
+    adoptCode("zzzz9999Q"); ok(root.profiles.length === 1 && root.profiles[0].code === "zzzz9999Q" && store.out.length === 1 && store.log.length === 1, "ссылка: первая ссылка берёт прежний профиль, история уходит в очередь");
+    root = R; INGEST = ""; sender = sender0; clearTimeout(flushT);
+    for (const q of root.profiles.filter(q => q.code)) delete root.data[q.id]; root.profiles = root.profiles.filter(q => !q.code); root.current = p0; store = root.data[p0]; ok(syncLine() === "", "отправка: без ссылки строки об отправке нет");
+  }
   // шаги по 15–16: перенос рекордов 8-словных шагов не уменьшает улей
   ok(STEPS.length === 8 && STEPS.map(x => x.list.length).join() === "16,16,16,16,16,15,16,15" && STEPS.every((x, i) => !i || x.list[0].n === STEPS[i - 1].list[STEPS[i - 1].list.length - 1].n + 1), "шаги: 8 шагов по 15–16 слов подряд по номерам");
   const old8 = { v: 2, profiles: [{ id: "a", name: "" }], current: "a", data: { a: { tricky: [5, 9], best: { warm: { h: 7, t: 10 }, s1: { h: 8, t: 8 }, s2: { h: 6.5, t: 8 }, s3: { h: 7.75, t: 8 }, s7: { h: 4, t: 8 }, s16: { h: 5.25, t: 7 } }, okDays: {}, lastOk: {}, lastMiss: {}, archive: { r1: { h: 30, t: 63 } }, log: [[1, 5, "x", "bad", 1, 0, "s3"]] } } };
@@ -2411,6 +2477,7 @@ if (/^#selftest(&kbd)?$/.test(location.hash)) {
   if (parent !== window) parent.postMessage(document.title, "*");
 }
 placeParts();
+if (!/^#(selftest|demo)/.test(location.hash) && adoptCode(codeFromUrl())) flushSoon();
 boot(); // выбор игрока временно выключен (17.11): добавление имени не работало на планшете; первый запуск на устройстве — «Как играть»
 
 /* ---------- витрина для скриншотов (ничего не сохраняет): #demo=<слово>[,bad|bad3|ok|okstreak|quit|review|hint1|hint2] · #demo-home[:H] · #demo-done-step · #demo-done-early · #demo-words=<i> · &kbd ---------- */
