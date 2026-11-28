@@ -1,7 +1,6 @@
 {
  "name": "Spelling Bee · Kinderville",
  "short_name": "Spelling Bee",
- "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "background_color": "#FBF7F0",

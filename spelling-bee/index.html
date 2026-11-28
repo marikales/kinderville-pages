@@ -778,7 +778,7 @@ const T = {
   howAdultLine: "Взрослым: голос, статистика и выгрузка — в разделе «Для взрослых».",
   adultIntro: "Spelling Bee — конкурс правописания: слово диктуют, ученик пишет его по буквам. В Kinderville мы проводим такой конкурс, но игра нужна не только для подготовки к нему: это тренажёр письма для каждого ученика. Написание английских слов запоминается только частой практикой, и уроков для этого мало — поэтому заниматься нужно дома, понемногу и регулярно.",  // [Д] 27.11
   syncOff: "Игра открыта без личной ссылки: результаты хранятся только на этом устройстве.", syncNoUrl: "Результаты хранятся только на этом устройстве.",  // [Д] 27.11
-  syncLast: "Результаты отправляются учителю. Последняя отправка: {when}.", syncNever: "Результаты отправляются учителю. Пока ничего не отправлено.", syncWait: "Ждут отправки: {n}.",  // [Д] 27.11
+  syncLast: "Результаты отправляются учителю. Последняя отправка: {when}.", syncNever: "Результаты отправляются учителю. Пока ничего не отправлено.", syncWait: "Ещё не отправлено проверок слов: {n}.",  // [Д] 27.11
   adultBtn: "Для взрослых", adultBtnShort: "Взрослым", adultTitle: "Для взрослых: настройки и статистика", statsHead: "Статистика", exportHead: "Выгрузка",
   // профили и статистика для взрослых                                                                  // [Д]
   whoTitle: "Кто играет?", whoChip: "Кто играет?", whoHint: "Достаточно имени. Имена и результаты хранятся только на этом устройстве.",
@@ -1985,7 +1985,7 @@ let whoAsked = false;
    Код ребёнка приходит в адресе и привязывается к профилю на устройстве; имени в коде и в отправке нет.
    Попытки копятся в store.out и уходят пачками на INGEST; сервер отбрасывает повторы по eid, поэтому досылать безопасно.
    Без кода в адресе или без адреса приёмника игра ничего никуда не отправляет. */
-let INGEST = ""; const LIST_ID = "starters-a", OUT_MAX = 6000, BATCH = 150;
+let INGEST = "https://script.google.com/macros/s/AKfycbx5nmtV3GaGlmFLmsS-1yKmg7tCthIYIsa4yCl8iwb0RIR6WpGvkk_o3ORmAiKhLTJp2A/exec"; const LIST_ID = "starters-a", OUT_MAX = 6000, BATCH = 150;
 const RES_OUT = { ok: "ok", bad: "error", cap: "cap_missing", capx: "cap_extra", homo: "homophone", unknown: "unknown" };
 const isoTz = ts => { const o = -new Date(ts).getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return new Date(ts + o * 6e4).toISOString().slice(0, 19) + (o < 0 ? "-" : "+") + p(o / 60 | 0) + ":" + p(o % 60); };
 const evOf = e => ({ eid: e[0] + "." + e[1] + "." + e[4], ts: isoTz(e[0]), word: (byN(e[1]) || {}).w || "", typed: String(e[2] || "").slice(0, 60), result: RES_OUT[e[3]] || e[3], attempt: e[4], hint: !!e[5], saw_sentence: e[7] === 1, mode: e[6] || "", list: LIST_ID });
@@ -2192,6 +2192,7 @@ if (/^#selftest(&kbd)?$/.test(location.hash)) {
   store.best.s2 = { h: 3, t: 8 }; setProfile(p0); ok(store.best.s1.h === 5 && !store.best.s2 && store.log.length > 0, "профили: данные не смешиваются");
   { // личная ссылка и отправка
     const nP = root.profiles.length, sender0 = sender, okSend = () => ({ then(f) { const r = f({ ok: true }); return { catch() { return r; } }; } }), badSend = () => ({ then(f) { const r = f({ ok: false, error: "unknown_child" }); return { catch() { return r; } }; } });
+    const ingest0 = INGEST; INGEST = "";
     logTry(WORDS[0], "zzz", "bad", 1, false); ok(!(store.out || []).length, "отправка: без личной ссылки очередь не копится");
     ok(!adoptCode("") && root.profiles.length === nP, "ссылка: без кода ничего не меняется");
     adoptCode("abcd1234X"); const pc = root.current;
@@ -2206,8 +2207,8 @@ if (/^#selftest(&kbd)?$/.test(location.hash)) {
     adoptCode("abcd1234X"); ok(root.profiles.length === nP + 2 && root.current === pc && store.syncAt, "ссылка: знакомый код возвращает свой профиль");
     const R = root; root = { v: 2, profiles: [{ id: "p1", name: "" }], current: "p1", data: { p1: Object.assign(emptyStore(), { log: [[1, 1, "a", "ok", 1, 0, "s1", 0]] }) } }; store = root.data.p1;
     adoptCode("zzzz9999Q"); ok(root.profiles.length === 1 && root.profiles[0].code === "zzzz9999Q" && store.out.length === 1 && store.log.length === 1, "ссылка: первая ссылка берёт прежний профиль, история уходит в очередь");
-    root = R; INGEST = ""; sender = sender0; clearTimeout(flushT);
-    for (const q of root.profiles.filter(q => q.code)) delete root.data[q.id]; root.profiles = root.profiles.filter(q => !q.code); root.current = p0; store = root.data[p0]; ok(syncLine() === "", "отправка: без ссылки строки об отправке нет");
+    root = R; sender = sender0; clearTimeout(flushT);
+    for (const q of root.profiles.filter(q => q.code)) delete root.data[q.id]; root.profiles = root.profiles.filter(q => !q.code); root.current = p0; store = root.data[p0]; ok(syncLine() === "", "отправка: без ссылки строки об отправке нет"); INGEST = ingest0;
   }
   // шаги по 15–16: перенос рекордов 8-словных шагов не уменьшает улей
   ok(STEPS.length === 8 && STEPS.map(x => x.list.length).join() === "16,16,16,16,16,15,16,15" && STEPS.every((x, i) => !i || x.list[0].n === STEPS[i - 1].list[STEPS[i - 1].list.length - 1].n + 1), "шаги: 8 шагов по 15–16 слов подряд по номерам");
